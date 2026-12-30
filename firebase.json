@@ -1,6 +1,1 @@
-{
-  "firestore": {
-    "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json"
-  }
-}
+{"firestore":{"rules":"firestore.rules","indexes":"firestore.indexes.json"},"flutter":{"platforms":{"android":{"default":{"projectId":"personal-expense-tracker-22bd6","appId":"1:502539524984:android:0046693182a6919a4f068d","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"personal-expense-tracker-22bd6","configurations":{"android":"1:502539524984:android:0046693182a6919a4f068d"}}}}}}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "502539524984",
+    "project_id": "personal-expense-tracker-22bd6",
+    "storage_bucket": "personal-expense-tracker-22bd6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:502539524984:android:0046693182a6919a4f068d",
+        "android_client_info": {
+          "package_name": "com.harshvardhan.personal_expense_tracker"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB5AiNPymFoDqub46oDVtvDsEmcO9RZAZ4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
