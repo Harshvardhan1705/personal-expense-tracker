@@ -1,0 +1,195 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: users
+// Document ID: {userId} (matches Firebase Auth UID)
+// Fields:
+//   - uid: string (optional; if present must equal {userId}, immutable once set)
+//   - displayName: string (required, 1..80 chars)
+//   - email: string (required, 3..254 chars, valid email format) - PII (owner-only)
+//   - createdAt: timestamp (required, must equal request.time on create, immutable on update)
+//   - updatedAt: timestamp (optional)
+//
+// Subcollection: users/{userId}/expenses
+// Document ID: {expenseId}
+// Fields:
+//   - title: string (required, 1..100 chars)
+//   - amount: number (int or float, required, > 0 and <= 100000000)
+//   - category: string (required, one of: 'Food', 'Travel', 'Bills', 'Shopping', 'Other')
+//   - date: timestamp (required)
+//   - notes: string (required key, 0..500 chars; empty string "" allowed)
+//   - userId: string (required, must equal path {userId} and request.auth.uid, immutable on update)
+//   - createdAt: timestamp (required, must equal request.time on create, immutable on update)
+//   - updatedAt: timestamp (optional; if present must equal request.time)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request comes from an authenticated user.
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path identified by userId.
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate that all required keys are present in the document data.
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate that the document data contains only allowed keys (blocks schema pollution).
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate that a field is a string with length in [minLen, maxLen].
+    function isValidString(value, minLen, maxLen) {
+      return value is string &&
+             value.size() >= minLen &&
+             value.size() <= maxLen;
+    }
+
+    // Validate basic email format.
+    function isValidEmail(email) {
+      return email is string &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate that specified fields are unchanged during an update.
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate optional uid field on users/{userId}: absent or string matching userId.
+    function isValidOptionalUid(data, userId) {
+      return !('uid' in data) ||
+             (data.uid is string && data.uid == userId);
+    }
+
+    // Ensure uid cannot be removed or modified on update if it already exists.
+    function isUidImmutableIfPresent() {
+      return !('uid' in resource.data) ||
+             ('uid' in request.resource.data &&
+              request.resource.data.uid == resource.data.uid);
+    }
+
+    // Validate that an optional timestamp field, if present, is a timestamp.
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] is timestamp;
+    }
+
+    // Validate that an optional timestamp field, if present, equals request.time.
+    function isValidOptionalServerTimestamp(data, field) {
+      return !(field in data) ||
+             (data[field] is timestamp && data[field] == request.time);
+    }
+
+    // Validate that expense amount is strictly positive and capped to prevent overflow.
+    // Note: NaN > 0 and Infinity <= 100000000 both evaluate to false in CEL.
+    function isValidAmount(amount) {
+      return (amount is int || amount is float) &&
+             amount > 0 &&
+             amount <= 100000000;
+    }
+
+    // Validate that expense category belongs to the allowed enum list.
+    function isValidCategory(category) {
+      return category is string &&
+             category in ['Food', 'Travel', 'Bills', 'Shopping', 'Other'];
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    // Validate user profile document schema and constraints.
+    function isValidUser(data, userId) {
+      let requiredFields = ['displayName', 'email', 'createdAt'];
+      let allowedFields = ['uid', 'displayName', 'email', 'createdAt', 'updatedAt'];
+
+      return hasRequiredFields(data, requiredFields) &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             isValidOptionalUid(data, userId) &&
+             isValidString(data.displayName, 1, 80) &&
+             isValidString(data.email, 3, 254) &&
+             isValidEmail(data.email) &&
+             data.createdAt is timestamp &&
+             isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // Validate expense document schema and constraints.
+    function isValidExpense(data, userId) {
+      let requiredFields = ['title', 'amount', 'category', 'date', 'notes', 'userId', 'createdAt'];
+      let allowedFields = ['title', 'amount', 'category', 'date', 'notes', 'userId', 'createdAt', 'updatedAt'];
+
+      return hasRequiredFields(data, requiredFields) &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             isValidString(data.title, 1, 100) &&
+             isValidAmount(data.amount) &&
+             isValidCategory(data.category) &&
+             data.date is timestamp &&
+             isValidString(data.notes, 0, 500) &&
+             data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.createdAt is timestamp &&
+             isValidOptionalServerTimestamp(data, 'updatedAt');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profile documents contain PII (email) and are strictly owner-only.
+    // Listing the users collection is explicitly disallowed.
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidUser(request.resource.data, userId) &&
+                       request.resource.data.createdAt == request.time;
+
+      allow update: if isOwner(userId) &&
+                       isValidUser(request.resource.data, userId) &&
+                       isUidImmutableIfPresent() &&
+                       areImmutableFieldsUnchanged(['createdAt']);
+
+      allow delete: if isOwner(userId);
+
+      // Personal expense subcollection scoped strictly to the owning user.
+      match /expenses/{expenseId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidExpense(request.resource.data, userId) &&
+                         request.resource.data.createdAt == request.time;
+
+        allow update: if isOwner(userId) &&
+                         isValidExpense(request.resource.data, userId) &&
+                         areImmutableFieldsUnchanged(['userId', 'createdAt']);
+
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Default deny catch-all for all other collections and paths.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
