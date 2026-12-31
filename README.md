@@ -173,3 +173,21 @@ Computer Science Engineering Student
 ## Repository
 
 [Personal Expense Tracker – GitHub](https://github.com/Harshvardhan1705/personal-expense-tracker)
+
+## App Screenshots
+
+### Authentication
+
+| Login | Create Account |
+|---|---|
+| ![Login Screen](screenshots/login.png) | ![Registration Screen](screenshots/register.png) |
+
+### Expense Management
+
+| Add Expense | Add Expense with Details |
+|---|---|
+| ![Add Expense Form](screenshots/add-expense-form.png) | ![Filled Expense Form](screenshots/add-expense-filled.png) |
+
+### My Expenses Dashboard
+
+![My Expenses Dashboard](screenshots/my-expenses.png)
